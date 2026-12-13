@@ -33,28 +33,28 @@ export class HostClipboard {
       return await this.pollPromise
     }
 
-    let textBefore = clipboard.readText()
+    let textBefore = await clipboard.readText()
     if (isPoeItem(textBefore)) {
       textBefore = ''
       if (process.platform !== 'linux') {
-        clipboard.writeText('')
+        await clipboard.writeText('')
       } else {
         // workaround KDE's "Prevent empty clipboard" feature
         // see https://github.com/SnosMe/awakened-poe-trade/issues/1790#issuecomment-4062830614
-        clipboard.writeText(`__APT_FORCE_EMPTY_${Date.now()}`)
+        await clipboard.writeText(`__APT_FORCE_EMPTY_${Date.now()}`)
       }
     } else if (process.platform === 'linux') {
       // workaround bug in Proton 10+ https://github.com/SnosMe/awakened-poe-trade/issues/1846
-      clipboard.writeText(`__APT_FORCE_EMPTY_${Date.now()}`)
+      await clipboard.writeText(`__APT_FORCE_EMPTY_${Date.now()}`)
     }
 
     this.pollPromise = new Promise((resolve, reject) => {
-      const poll = () => {
-        const textAfter = clipboard.readText()
+      const poll = async () => {
+        const textAfter = await clipboard.readText()
 
         if (isPoeItem(textAfter)) {
           if (this.shouldRestore) {
-            clipboard.writeText(textBefore)
+            await clipboard.writeText(textBefore)
           }
           this.pollPromise = undefined
           resolve(textAfter)
@@ -64,7 +64,7 @@ export class HostClipboard {
             setTimeout(poll, POLL_DELAY)
           } else {
             if (this.shouldRestore) {
-              clipboard.writeText(textBefore)
+              await clipboard.writeText(textBefore)
             }
             this.pollPromise = undefined
 
@@ -83,7 +83,7 @@ export class HostClipboard {
 
   // when `shouldRestore` is false, this function continues
   // to work as a throttler for callback
-  restoreShortly (cb: (clipboard: Clipboard) => void) {
+  async restoreShortly (cb: (clipboard: Clipboard) => void | Promise<void>) {
     // Not only do we not overwrite the clipboard, but we don't exec callback.
     // This throttling helps against disconnects from "Too many actions".
     if (!this.isRestored) {
@@ -91,11 +91,11 @@ export class HostClipboard {
     }
 
     this.isRestored = false
-    const saved = clipboard.readText()
-    cb(clipboard)
-    setTimeout(() => {
+    const saved = await clipboard.readText()
+    await cb(clipboard)
+    setTimeout(async () => {
       if (this.shouldRestore) {
-        clipboard.writeText(saved)
+        await clipboard.writeText(saved)
       }
       this.isRestored = true
     }, RESTORE_AFTER)
